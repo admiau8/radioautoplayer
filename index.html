@@ -27,11 +27,13 @@
         h1 {
             color: #1a73e8;
             margin-bottom: 5px;
+            font-size: 24px;
         }
         p {
             color: #555;
             font-size: 14px;
             margin-bottom: 20px;
+            line-height: 1.5;
         }
         audio {
             width: 100%;
@@ -56,6 +58,7 @@
             font-size: 13px;
             display: none;
             margin-top: 10px;
+            font-weight: bold;
         }
     </style>
 </head>
@@ -66,7 +69,7 @@
     <p>השידור יתחיל באופן אוטומטי.<br>אם לא, לחץ על לחצן ה-Play.</p>
     
     <audio id="radioAudio" controls autoplay playsinline preload="auto"></audio>
-    <div id="autoplayWarning" class="error-msg">הדפדפן חסם הפעלה אוטומטית. אנא לחץ Play.</div>
+    <div id="autoplayWarning" class="error-msg">הדפדפן חסם הפעלה אוטומטית. אנא לחץ Play או אפשר זאת בהגדרות הדפדפן.</div>
 
     <hr style="border: 0; border-top: 1px solid #eee; margin: 25px 0;">
 
@@ -76,46 +79,52 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        var audio = document.getElementById('radioAudio');
-        var warning = document.getElementById('autoplayWarning');
-        var streamUrl = 'https://cdna.streamgates.net/Radios_Radio_App/Galei_Israel/playlist.m3u8';
+        const audio = document.getElementById('radioAudio');
+        const warning = document.getElementById('autoplayWarning');
+        const streamUrl = 'https://cdna.streamgates.net/Radios_Radio_App/Galei_Israel/playlist.m3u8';
 
-        function executePlay() {
-            var playPromise = audio.play();
+        function attemptPlay() {
+            // מניעת קריאות כפולות ומקבילות שיכולות לשבש את ה-Media Pipeline
+            if (!audio.paused) return; 
+
+            const playPromise = audio.play();
             if (playPromise !== undefined) {
-                playPromise.then(function() {
-                    console.log("Playback started successfully.");
+                playPromise.then(() => {
+                    console.log("Media playback started successfully.");
                     warning.style.display = 'none';
-                }).catch(function(error) {
-                    console.error("Playback failed:", error);
+                }).catch(error => {
+                    // בשלב זה השגיאה היא פוליסי בלבד, מאחר והבאפר כבר מכיל מידע בינארי זמין
+                    console.error("Playback rejected by environment policy:", error);
                     warning.style.display = 'block';
                 });
             }
         }
 
+        // בדיקת תמיכה בהרחבות MSE (Media Source Extensions) בדפדפן הנוכחי
         if (Hls.isSupported()) {
-            var hls = new Hls({
+            const hls = new Hls({
                 enableWorker: true,
-                lowLatencyMode: true
+                lowLatencyMode: true,
+                backBufferLength: 30
             });
             hls.loadSource(streamUrl);
             hls.attachMedia(audio);
             
-            // אירוע מפתח: המניפסט מפורסר והמדיה מוכנה טכנית לניגון
-            hls.on(Hls.Events.MANIFEST_PARSED, function() {
-                executePlay();
+            // פתרון ה-Race Condition: קריאה ל-play רק לאחר הזרקת ה-Chunk הראשוני ל-Buffer
+            hls.on(Hls.Events.FRAG_BUFFERED, function() {
+                attemptPlay();
             });
 
-            // גיבוי: במידה והיה עיכוב בטעינה והדפדפן נעצר במצב השהייה
+            // פתרון קצה (Fallback) במידה ואירועי הרשת עקפו את הטרגרים של הספריה
             audio.addEventListener('canplay', function() {
-                if (audio.paused) {
-                    executePlay();
-                }
+                attemptPlay();
             });
+
         } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+            // תמיכה נייטיבית בדפדפני ספארי / iOS שאינם דורשים את hls.js
             audio.src = streamUrl;
-            audio.addEventListener('loadedmetadata', function() {
-                executePlay();
+            audio.addEventListener('loadeddata', function() {
+                attemptPlay();
             });
         }
     });
