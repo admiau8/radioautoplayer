@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>גלי ישראל - הפעלה אוטומטית</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .player-card {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 100%;
+            max-width: 400px;
+        }
+        h1 {
+            color: #1a73e8;
+            margin-bottom: 5px;
+        }
+        p {
+            color: #555;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+        audio {
+            width: 100%;
+            outline: none;
+            margin-bottom: 20px;
+        }
+        .btn {
+            display: inline-block;
+            background-color: #1a73e8;
+            color: white;
+            text-decoration: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #1557b0;
+        }
+        .error-msg {
+            color: #d93025;
+            font-size: 13px;
+            display: none;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="player-card">
+    <h1>גלי ישראל</h1>
+    <p>השידור יתחיל באופן אוטומטי.<br>אם לא, לחץ על לחצן ה-Play.</p>
+    
+    <audio id="radioAudio" controls autoplay playsinline preload="auto"></audio>
+    <div id="autoplayWarning" class="error-msg">הדפדפן חסם הפעלה אוטומטית. אנא לחץ Play.</div>
+
+    <hr style="border: 0; border-top: 1px solid #eee; margin: 25px 0;">
+
+    <p>הקישור המקורי לבקשתך:</p>
+    <a href="https://www.rlive.co.il/station/galey-israel" target="_blank" class="btn">פתיחת גלי ישראל ב-RLive</a>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var audio = document.getElementById('radioAudio');
+        var warning = document.getElementById('autoplayWarning');
+        var streamUrl = 'https://cdna.streamgates.net/Radios_Radio_App/Galei_Israel/playlist.m3u8';
+
+        function executePlay() {
+            var playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.then(function() {
+                    console.log("Playback started successfully.");
+                    warning.style.display = 'none';
+                }).catch(function(error) {
+                    console.error("Playback failed:", error);
+                    warning.style.display = 'block';
+                });
+            }
+        }
+
+        if (Hls.isSupported()) {
+            var hls = new Hls({
+                enableWorker: true,
+                lowLatencyMode: true
+            });
+            hls.loadSource(streamUrl);
+            hls.attachMedia(audio);
+            
+            // אירוע מפתח: המניפסט מפורסר והמדיה מוכנה טכנית לניגון
+            hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                executePlay();
+            });
+
+            // גיבוי: במידה והיה עיכוב בטעינה והדפדפן נעצר במצב השהייה
+            audio.addEventListener('canplay', function() {
+                if (audio.paused) {
+                    executePlay();
+                }
+            });
+        } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+            audio.src = streamUrl;
+            audio.addEventListener('loadedmetadata', function() {
+                executePlay();
+            });
+        }
+    });
+</script>
+
+</body>
+</html>
